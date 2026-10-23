@@ -5,17 +5,24 @@
 {% block content %}
 <h1>Пользователи</h1>
 
-{# Фильтр length — количество пользователей #}
 <p>Всего пользователей: {{ users|length }}</p>
 
 <ul class="list-group">
     {% for user in users %}
-        <li class="list-group-item">
-            <strong>{{ user.full_name }}</strong> —
-            {{ user.phone }}, {{ user.email }}
+        <li class="list-group-item d-flex justify-content-between">
+            <div>
+                <strong>{{ user.full_name }}</strong><br>
+                <small>
+                    {{ user.phone|default:"—" }} ·
+                    {{ user.email|default:"—" }}
+                </small>
+            </div>
+            <span class="badge bg-secondary">
+                авто: {{ user.cars_count }}, полисов: {{ user.policies_count }}
+            </span>
         </li>
     {% empty %}
-        <li class="list-group-item">Список пользователей пуст.</li>
+        <li class="list-group-item">Пользователей нет.</li>
     {% endfor %}
 </ul>
 {% endblock %}

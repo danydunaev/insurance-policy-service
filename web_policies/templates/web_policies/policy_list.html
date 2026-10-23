@@ -5,22 +5,36 @@
 {% block content %}
 <h1>Полисы</h1>
 
-{# Фильтр length — количество полисов #}
 <p>Всего полисов: {{ policies|length }}</p>
 
 <ul class="list-group">
     {% for policy in policies %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
-            {# Динамический URL через {% url %} #}
-            <a href="{% url 'web_policies:policy_detail' policy.id %}">
-                {{ policy.user.full_name }} — {{ policy.car.license_plate }}
-                ({{ policy.policy_type }})
-            </a>
-            {# Включаемый шаблон статуса — один фрагмент для списка и карточки #}
-            {% include "web_policies/includes/policy_status.html" %}
+            <div>
+                <a href="{% url 'web_policies:policy_detail' policy.id %}">
+                    №{{ policy.id }} — {{ policy.company }}
+                    ({{ policy.policy_type }})
+                </a><br>
+                <small>
+                    {{ policy.user_name }} · {{ policy.car_plate }}
+                    · {{ policy.start_date }} — {{ policy.end_date }}
+                </small>
+            </div>
+            <div class="text-end">
+                <span class="badge bg-info text-dark">
+                    {{ policy.price|floatformat:2 }} ₽
+                </span>
+                {% if policy.status == "истёк" %}
+                    <span class="badge bg-danger">истёк</span>
+                {% elif policy.status == "истекает" %}
+                    <span class="badge bg-warning text-dark">истекает</span>
+                {% else %}
+                    <span class="badge bg-success">активен</span>
+                {% endif %}
+            </div>
         </li>
     {% empty %}
-        <li class="list-group-item">Список полисов пуст.</li>
+        <li class="list-group-item">Полисов нет.</li>
     {% endfor %}
 </ul>
 {% endblock %}

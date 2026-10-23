@@ -1,6 +1,6 @@
 # Сервис учёта страховых полисов
 
-Приложение на Python для автоматизации учёта страховых полисов клиентов страховой компании. Изначально — консольное приложение (ПР1–ПР3), на ПР5 дополнено **веб-интерфейсом на Django**, на ПР6 веб-интерфейс **переведён на систему шаблонов Django**.
+Приложение на Python для автоматизации учёта страховых полисов клиентов страховой компании. Изначально — консольное приложение (ПР1–ПР3), на ПР5 дополнено **веб-интерфейсом на Django**, на ПР6 веб-интерфейс **переведён на систему шаблонов Django**, на ПР7 данные перенесены в **реляционную базу данных SQLite**.
 
 ## Назначение
 
@@ -22,7 +22,8 @@
 - **HTML5** — разметка веб-страниц;
 - **CSS3 и Bootstrap 5.3** — оформление страниц;
 - **JavaScript** — динамическое поведение интерфейса;
-- **JSON** — формат хранения данных;
+- **JSON** — исходный формат данных (ПР3);
+- **SQLite 3** — реляционная база данных (ПР7);
 - **pytest** — автоматизированные тесты;
 - **flake8** — проверка качества кода;
 - **Git** — контроль версий.
@@ -88,29 +89,31 @@ policy.car.license_plate   # госномер авто
 
 ## Веб-интерфейс (Django)
 
-Веб-часть приложения реализована на Django и **на ПР6 переведена на систему шаблонов Django**. Предметная логика ПР3 сохранена; источник данных — JSON-файлы.
+Веб-часть приложения реализована на Django. На ПР6 она **переведена на систему шаблонов Django**, а на ПР7 **источником данных для веб-интерфейса стала база данных SQLite** (вместо прямого чтения JSON).
 
 ### Django-проект и приложения
 
 - **`insurance/`** — пакет настроек Django-проекта;
 - **`homepage`** — приложение главной страницы;
 - **`web_users`** — приложение для отображения пользователей;
-- **`web_policies`** — приложение для отображения полисов.
+- **`web_policies`** — приложение для отображения полисов и статистики.
 
 ### Страницы веб-интерфейса
 
 | URL | Страница | View-функция | Шаблон |
 |-----|----------|--------------|--------|
 | `/` | Главная страница с навигацией | `homepage.views.index()` | `homepage/index.html` |
-| `/users/` | Список пользователей | `web_users.views.users_list()` | `web_users/users_list.html` |
-| `/policies/` | Список полисов | `web_policies.views.policies_list()` | `web_policies/policy_list.html` |
+| `/users/` | Список пользователей (с кол-вом авто и полисов) | `web_users.views.users_list()` | `web_users/users_list.html` |
+| `/policies/` | Список полисов с ФИО, авто и статусом | `web_policies.views.policies_list()` | `web_policies/policy_list.html` |
 | `/policies/<int:policy_id>/` | Карточка полиса | `web_policies.views.policy_detail()` | `web_policies/policy_detail.html` |
+| `/policies/by-user/<int:user_id>/` | Полисы конкретного пользователя | `web_policies.views.policies_by_user()` | `web_policies/policy_list.html` |
+| `/policies/statistics/` | Статистика по полисам (агрегаты, GROUP BY) | `web_policies.views.statistics()` | `web_policies/statistics.html` |
 | любой несуществующий | Собственная страница 404 | `homepage.views.page_not_found()` | `homepage/404.html` |
 
 ### Что реализовано в вебе (ПР5)
 
 - ✅ Главная страница с навигацией.
-- ✅ Список пользователей из `data/users.json`.
+- ✅ Список пользователей.
 - ✅ Список полисов с цветными бейджами статуса (активен / истекает / истёк).
 - ✅ Карточка полиса с полной информацией.
 - ✅ Собственная страница 404.
@@ -134,12 +137,115 @@ policy.car.license_plate   # госномер авто
   - собственный CSS `homepage/static/homepage/css/style.css`;
   - собственный JS `homepage/static/homepage/js/main.js`;
   - логотип `homepage/static/homepage/img/logo.png`.
-- ✅ **Собственное оформление** поверх Bootstrap (классы `.room-card`, `.booking-status`, `.roomly-logo`).
+- ✅ **Собственное оформление** поверх Bootstrap.
 - ✅ **Отказ от функции `page()`** — HTML больше не формируется в Python-коде веб-представлений.
 
-### Что отложено на следующие ПР
+### Что добавлено в вебе на ПР7 (База данных и SQL)
 
-Операции, требующие форм и POST-запросов (добавление, редактирование, поиск, фильтрация), **пока остаются только в консольной версии**. Они будут перенесены в веб после изучения Django Forms и Django ORM.
+На ПР7 данные проекта перенесены из JSON-файлов в **реляционную базу данных SQLite**. Django ORM пока **не используется** — работа идёт напрямую через библиотеку `sqlite3` стандартной библиотеки Python.
+
+- ✅ **Спроектирована структура БД**: таблицы `users`, `cars`, `policies` с первичными и внешними ключами.
+- ✅ **Создан файл БД** `data/insurance.sqlite`.
+- ✅ **Схема БД** сохранена в `sql/schema.sql` (команды `CREATE TABLE`, `FOREIGN KEY`, индексы).
+- ✅ **Модуль подключения** `db/database.py` (с `PRAGMA foreign_keys = ON` и `row_factory = sqlite3.Row`).
+- ✅ **Скрипт переноса данных** `db/import_json.py` (чтение JSON → `executemany` → `commit`).
+- ✅ **Файл SQL-запросов** `sql/queries.sql` содержит 12 запросов:
+  - выборка списков (SELECT);
+  - фильтрация (WHERE);
+  - соединение таблиц (JOIN);
+  - агрегатные функции (COUNT, SUM, AVG, MIN, MAX);
+  - группировка (GROUP BY) и фильтрация групп (HAVING);
+  - подзапрос (NOT IN).
+- ✅ **Параметризованные запросы** — значения передаются через `?`, f-строки для SQL не используются.
+- ✅ **Django-представления получают данные из SQLite** и передают их в существующие шаблоны.
+- ✅ **Новые страницы**: статистика по полисам и полисы конкретного пользователя.
+- ✅ **Навигация обновлена** — добавлен раздел «Статистика».
+
+---
+
+## База данных (ПР7)
+
+### Структура БД
+
+Файл базы данных: `data/insurance.sqlite`.
+
+| Таблица | Поля | Ключи |
+|---------|------|-------|
+| `users` | `id`, `full_name`, `phone`, `email` | PK: `id` |
+| `cars` | `id`, `owner_id`, `license_plate`, `model` | PK: `id`, FK: `owner_id → users.id` |
+| `policies` | `id`, `user_id`, `car_id`, `company`, `policy_type`, `start_date`, `end_date`, `price` | PK: `id`, FK: `user_id → users.id`, FK: `car_id → cars.id` |
+
+### Файлы, связанные с БД
+
+- **`sql/schema.sql`** — команды создания таблиц и индексов.
+- **`sql/queries.sql`** — 12 SQL-запросов проекта с комментариями.
+- **`db/database.py`** — функция `get_connection()` для подключения к SQLite.
+- **`db/import_json.py`** — скрипт переноса данных из JSON в SQLite.
+- **`data/insurance.sqlite`** — сам файл базы данных (создаётся командами).
+
+### Создание БД и импорт данных
+
+Выполняется из корня проекта:
+
+```bash
+# 1. Создать пустой файл БД
+python -c "import sqlite3; sqlite3.connect('data/insurance.sqlite').close()"
+
+# 2. Применить схему
+python -c "import sqlite3; conn=sqlite3.connect('data/insurance.sqlite'); conn.executescript(open('sql/schema.sql', encoding='utf-8').read()); conn.commit(); conn.close()"
+
+# 3. Перенести данные из JSON
+python -m db.import_json
+```
+
+После этого БД готова к работе, а Django-страницы начнут отдавать данные из SQLite.
+
+### Примеры SQL-запросов
+
+**JOIN (полная информация о полисе):**
+
+```sql
+SELECT p.id, p.company, p.policy_type, p.price,
+       u.full_name AS user_name,
+       c.license_plate AS car_plate
+FROM policies p
+JOIN users u ON p.user_id = u.id
+JOIN cars  c ON p.car_id  = c.id
+WHERE p.id = ?;
+```
+
+**Агрегаты (общая статистика):**
+
+```sql
+SELECT COUNT(*) AS total_policies,
+       SUM(price) AS total_price,
+       AVG(price) AS avg_price,
+       MIN(price) AS min_price,
+       MAX(price) AS max_price
+FROM policies;
+```
+
+**GROUP BY (по компаниям):**
+
+```sql
+SELECT company,
+       COUNT(*)   AS cnt,
+       SUM(price) AS total
+FROM policies
+GROUP BY company
+ORDER BY total DESC;
+```
+
+**HAVING (пользователи с >1 полисом):**
+
+```sql
+SELECT u.full_name,
+       COUNT(p.id) AS policies_count
+FROM users u
+JOIN policies p ON p.user_id = u.id
+GROUP BY u.id, u.full_name
+HAVING COUNT(p.id) > 1;
+```
 
 ---
 
@@ -158,9 +264,11 @@ policy.car.license_plate   # госномер авто
 
 ### Веб-версия (`python manage.py runserver`)
 
-- Просмотр списка пользователей.
-- Просмотр списка полисов с цветными статусами.
+- Просмотр списка пользователей (с количеством авто и полисов).
+- Просмотр списка полисов с ФИО, авто и цветными статусами.
 - Просмотр карточки конкретного полиса.
+- Просмотр полисов конкретного пользователя по его ID.
+- Просмотр статистики по полисам (общая, по типу, по компаниям).
 - Навигация между разделами.
 - Обработка ошибки 404.
 - Отображение текущего года в подвале через JS.
@@ -236,6 +344,7 @@ insurance-policy-service/
 │       └── web_policies/
 │           ├── policy_list.html     # список полисов
 │           ├── policy_detail.html   # карточка полиса
+│           ├── statistics.html      # статистика (ПР7)
 │           └── includes/
 │               └── policy_status.html  # фрагмент статуса
 │
@@ -245,10 +354,20 @@ insurance-policy-service/
 │   ├── cars.py
 │   └── policies.py
 │
+├── sql/                         # SQL-файлы (ПР7)
+│   ├── schema.sql               # схема БД
+│   └── queries.sql              # SQL-запросы проекта
+│
+├── db/                          # Работа с БД (ПР7)
+│   ├── __init__.py
+│   ├── database.py              # подключение к SQLite
+│   └── import_json.py           # импорт JSON → SQLite
+│
 ├── data/
 │   ├── users.json
 │   ├── cars.json
-│   └── policies.json
+│   ├── policies.json
+│   └── insurance.sqlite         # База данных (ПР7)
 │
 ├── tests/
 │   ├── test_users.py
@@ -269,19 +388,19 @@ insurance-policy-service/
 ### Консольная часть (ПР3)
 
 - **`main.py`** — точка входа консольного приложения, меню.
-- **`models/users.py`** — класс `User` + функции `add_user`, `get_user_by_id`, `find_user_by_name`.
-- **`models/cars.py`** — класс `Car` + функции `add_car`, `find_car_by_plate`, `get_cars_by_owner`.
-- **`models/policies.py`** — класс `Policy` + функции `add_policy`, `is_policy_duplicate`, `find_policies_by_user`, `get_expiring_soon`, `sort_policies_by_price`.
+- **`models/users.py`** — класс `User` + функции работы с пользователями.
+- **`models/cars.py`** — класс `Car` + функции работы с автомобилями.
+- **`models/policies.py`** — класс `Policy` + функции работы с полисами.
 - **`storage.py`** — загрузка и сохранение данных (JSON ↔ объекты).
 - **`utils.py`** — функции безопасного ввода.
 
-### Веб-часть (ПР5–ПР6)
+### Веб-часть (ПР5–ПР7)
 
 - **`insurance/settings.py`** — настройки Django: приложения, шаблоны (`DIRS`), статика, язык, часовой пояс.
 - **`insurance/urls.py`** — корневая маршрутизация, обработчик 404.
 - **`homepage/views.py`** — функции `index()` и `page_not_found()`.
-- **`web_users/views.py`** — функция `users_list()`.
-- **`web_policies/views.py`** — функции `policies_list()` и `policy_detail()`.
+- **`web_users/views.py`** — функция `users_list()` (получает данные из SQLite).
+- **`web_policies/views.py`** — функции `policies_list()`, `policy_detail()`, `policies_by_user()`, `statistics()` (все получают данные из SQLite).
 
 ### Шаблоны (ПР6)
 
@@ -292,58 +411,31 @@ insurance-policy-service/
 - **`web_users/templates/web_users/users_list.html`** — список пользователей.
 - **`web_policies/templates/web_policies/policy_list.html`** — список полисов.
 - **`web_policies/templates/web_policies/policy_detail.html`** — карточка полиса.
-- **`web_policies/templates/web_policies/includes/policy_status.html`** — фрагмент статуса полиса (включается в двух шаблонах).
+- **`web_policies/templates/web_policies/statistics.html`** — статистика (ПР7).
+- **`web_policies/templates/web_policies/includes/policy_status.html`** — фрагмент статуса полиса.
+
+### Модули БД (ПР7)
+
+- **`sql/schema.sql`** — SQL-команды создания таблиц и индексов.
+- **`sql/queries.sql`** — SQL-запросы проекта с комментариями.
+- **`db/database.py`** — функция `get_connection()`; включает `PRAGMA foreign_keys = ON` и `row_factory = sqlite3.Row`.
+- **`db/import_json.py`** — перенос данных из JSON в SQLite (с `executemany`, `commit`, `rollback`).
 
 ---
 
 ## Формат хранения данных
 
-Данные сохраняются в JSON-файлах в каталоге `data/`:
+### JSON-файлы (ПР3, сохранены как исходные данные)
 
-- **`users.json`** — список пользователей:
+- **`data/users.json`** — список пользователей.
+- **`data/cars.json`** — список автомобилей.
+- **`data/policies.json`** — список полисов (хранятся `user_id`, `car_id`).
 
-```json
-[
-  {
-    "id": 1,
-    "full_name": "Иванов Иван Иванович",
-    "phone": "+7-999-123-45-67",
-    "email": "ivanov@example.com"
-  }
-]
-```
+### SQLite (ПР7, используется веб-интерфейсом)
 
-- **`cars.json`** — список автомобилей:
+- **`data/insurance.sqlite`** — реляционная база данных с таблицами `users`, `cars`, `policies`.
 
-```json
-[
-  {
-    "id": 1,
-    "owner_id": 1,
-    "license_plate": "А123БВ77",
-    "model": "Toyota Camry"
-  }
-]
-```
-
-- **`policies.json`** — список полисов:
-
-```json
-[
-  {
-    "id": 1,
-    "user_id": 1,
-    "car_id": 1,
-    "company": "Ингосстрах",
-    "policy_type": "ОСАГО",
-    "start_date": "2025-01-01",
-    "end_date": "2026-01-01",
-    "price": 7500.0
-  }
-]
-```
-
-В файле `policies.json` хранятся **идентификаторы** (`user_id`, `car_id`), а не сами объекты. При загрузке программа восстанавливает связи между объектами.
+JSON-файлы остаются в проекте как предыдущая реализация предметной области и исходные данные, из которых выполняется однократный импорт в SQLite.
 
 ---
 
@@ -353,6 +445,7 @@ insurance-policy-service/
 - Django 5.2
 - pytest
 - flake8
+- SQLite (входит в стандартную библиотеку Python)
 
 ## Установка зависимостей
 
@@ -368,11 +461,13 @@ pip install -r requirements.txt
 ### Веб-версия (Django)
 
 ```bash
-python manage.py migrate       # применить миграции (один раз)
+python manage.py migrate       # применить миграции Django (один раз)
 python manage.py runserver
 ```
 
 Откройте в браузере: **http://127.0.0.1:8000/**
+
+> **Важно:** перед первым запуском веб-версии убедитесь, что создана БД и импортированы данные (см. раздел «Создание БД и импорт данных»).
 
 ### Консольная версия
 
@@ -422,6 +517,7 @@ python manage.py check
 - **Контекстные менеджеры** — `with open(...)`.
 - **Lambda-функции** — ключ сортировки.
 - **Работа с датами** — модуль `datetime`.
+- **Библиотека `sqlite3`** — подключение к SQLite, `cursor`, `execute`, `executemany`, `fetchall`, `row_factory` (ПР7).
 
 ## Использованные возможности Django
 
@@ -443,7 +539,7 @@ python manage.py check
 - **Блоки**: `{% block title %}`, `{% block content %}`.
 - **Включаемые шаблоны**: `{% include "..." %}`.
 - **Передача данных через контекст**: `render(request, "...", context)`.
-- **Вывод значений**: `{{ policy.id }}`, `{{ policy.user.full_name }}`.
+- **Вывод значений**: `{{ policy.id }}`, `{{ policy.user_name }}`.
 - **Условия**: `{% if %}`, `{% elif %}`, `{% else %}`, `{% endif %}`.
 - **Циклы**: `{% for %}`, `{% empty %}`, `{% endfor %}`.
 - **Именованные URL**: `{% url 'web_policies:policy_detail' policy.id %}`.
@@ -451,15 +547,23 @@ python manage.py check
 - **Фильтры**: `|length`, `|floatformat:2`.
 - **Статические файлы**: `{% load static %}`, `{% static '...' %}`.
 
+### Интеграция с SQL (ПР7)
+
+- **Получение данных из SQLite в Django-представлениях** через `sqlite3`.
+- **Использование `sqlite3.Row`** для доступа к полям результата по именам.
+- **Параметризованные запросы** через `?`.
+- **Отображение связанных данных** (JOIN) в шаблонах.
+- **Страница статистики** на основе агрегатов и GROUP BY.
+
 ---
 
 ## План развития
 
 - **ПР6:** Django ORM, база данных (вместо JSON). ✅ *Заменено на Django Templates (по заданию)*
-- **ПР7:** Django ORM и база данных.
-- **ПР8:** формы, добавление и редактирование через веб.
-- **ПР9:** аутентификация пользователей.
-- **ПР10:** REST API с Django REST Framework.
+- **ПР7:** SQLite + SQL + `sqlite3`. ✅ *Выполнено*
+- **ПР8:** Django ORM и модели Django (переход от прямого SQL).
+- **ПР9:** формы, добавление и редактирование через веб.
+- **ПР10:** аутентификация, REST API с Django REST Framework.
 
 ---
 
@@ -470,8 +574,8 @@ python manage.py check
 - [x] ПР3. Объектно-ориентированная модель
 - [x] ПР5. Django: HTTP, URL, view, веб-страницы
 - [x] ПР6. Django Templates: base.html, extends, include, контекст, циклы, условия, фильтры, именованные URL, static-файлы
-- [ ] ПР7. Django ORM и база данных
-- [ ] ПР8. Формы и редактирование
-- [ ] ПР9. Аутентификация
-- [ ] ПР10. REST API
+- [x] ПР7. SQLite + SQL: схема БД, перенос данных из JSON, 12 SQL-запросов, получение результатов в Django-представлениях, страницы статистики и полисов пользователя
+- [ ] ПР8. Django ORM и модели Django
+- [ ] ПР9. Формы и редактирование
+- [ ] ПР10. Аутентификация, REST API
 ```

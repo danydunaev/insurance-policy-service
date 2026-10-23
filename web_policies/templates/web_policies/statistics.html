@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Статистика — Страховые полисы{% endblock %}
+
+{% block content %}
+<h1>Статистика по полисам</h1>
+
+<h3>Общая статистика</h3>
+<ul class="list-group mb-4">
+    <li class="list-group-item">Всего полисов: <b>{{ general.total_policies }}</b></li>
+    <li class="list-group-item">Сумма: <b>{{ general.total_price|floatformat:2 }} ₽</b></li>
+    <li class="list-group-item">Средняя: <b>{{ general.avg_price|floatformat:2 }} ₽</b></li>
+    <li class="list-group-item">Мин: <b>{{ general.min_price|floatformat:2 }} ₽</b></li>
+    <li class="list-group-item">Макс: <b>{{ general.max_price|floatformat:2 }} ₽</b></li>
+</ul>
+
+<h3>По типу полиса</h3>
+<table class="table table-striped mb-4">
+    <thead>
+        <tr><th>Тип</th><th>Количество</th></tr>
+    </thead>
+    <tbody>
+    {% for row in by_type %}
+        <tr><td>{{ row.policy_type }}</td><td>{{ row.cnt }}</td></tr>
+    {% empty %}
+        <tr><td colspan="2">Нет данных</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h3>По страховым компаниям</h3>
+<table class="table table-striped">
+    <thead>
+        <tr><th>Компания</th><th>Количество</th><th>Сумма, ₽</th></tr>
+    </thead>
+    <tbody>
+    {% for row in by_company %}
+        <tr>
+            <td>{{ row.company }}</td>
+            <td>{{ row.cnt }}</td>
+            <td>{{ row.total|floatformat:2 }}</td>
+        </tr>
+    {% empty %}
+        <tr><td colspan="3">Нет данных</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
