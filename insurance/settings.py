@@ -47,8 +47,8 @@ INSTALLED_APPS = [
     # нет отдельных страниц пользователя (только список).
     # ========================================================
     'homepage',
-    'web_users',
-    'web_policies',
+    'web_users.apps.WebUsersConfig',
+    'web_policies.apps.WebPoliciesConfig',
 ]
 
 MIDDLEWARE = [

@@ -19,6 +19,10 @@ from django.contrib import admin
 from django.urls import path, include
 from homepage.views import page_not_found
 
+admin.site.site_header = 'Администрирование страховых полисов'
+admin.site.site_title = 'Панель администратора'
+admin.site.index_title = 'Управление данными страховой компании'
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('homepage.urls')),
