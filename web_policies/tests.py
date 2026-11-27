@@ -1,10 +1,11 @@
 from datetime import date, timedelta
+import re
 from urllib.parse import unquote
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -168,3 +169,154 @@ class PolicyAdminAndListTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context['form'].errors)
         self.assertContains(response, 'Проверьте параметры фильтрации')
+
+
+class PolicyFormWorkflowTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(full_name='Иванов Иван Иванович')
+        self.car = Car.objects.create(
+            owner=self.user,
+            license_plate='А123БВ',
+            model='Тестовый автомобиль',
+        )
+        self.other_user = User.objects.create(full_name='Сидоров Сидор Сидорович')
+        self.other_car = Car.objects.create(
+            owner=self.other_user,
+            license_plate='Е456ЖЗ',
+            model='Другой автомобиль',
+        )
+        self.today = date.today()
+
+    def form_data(self, **overrides):
+        data = {
+            'user': self.user.pk,
+            'car': self.car.pk,
+            'company': 'Страховая компания',
+            'policy_type': 'ОСАГО',
+            'start_date': self.today.isoformat(),
+            'end_date': (self.today + timedelta(days=365)).isoformat(),
+            'price': '12500.00',
+        }
+        data.update(overrides)
+        return data
+
+    def test_create_policy_with_valid_model_form(self):
+        url = reverse('web_policies:policy_create')
+        get_response = self.client.get(url)
+        self.assertEqual(get_response.status_code, 200)
+        self.assertContains(get_response, 'csrfmiddlewaretoken')
+
+        response = self.client.post(url, self.form_data())
+
+        self.assertEqual(response.status_code, 302)
+        policy = Policy.objects.get()
+        self.assertEqual(policy.user, self.user)
+        self.assertEqual(policy.car, self.car)
+        self.assertEqual(policy.price, 12500)
+        self.assertRedirects(
+            response,
+            reverse('web_policies:policy_detail', args=[policy.pk]),
+        )
+
+    def test_policy_form_rejects_invalid_dates_price_and_owner_car_pair(self):
+        url = reverse('web_policies:policy_create')
+        invalid_data = (
+            self.form_data(
+                start_date=(self.today + timedelta(days=2)).isoformat(),
+                end_date=self.today.isoformat(),
+            ),
+            self.form_data(price='-1.00'),
+            self.form_data(car=self.other_car.pk),
+        )
+
+        for data in invalid_data:
+            with self.subTest(data=data):
+                response = self.client.post(url, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context['form'].errors)
+                self.assertEqual(Policy.objects.count(), 0)
+
+    def test_edit_policy_updates_existing_record(self):
+        policy = Policy.objects.create(
+            user=self.user,
+            car=self.car,
+            company='Старая компания',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=100),
+            price=10000,
+        )
+
+        response = self.client.post(
+            reverse('web_policies:policy_edit', args=[policy.pk]),
+            self.form_data(company='Новая компания', price='15000.00'),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        policy.refresh_from_db()
+        self.assertEqual(policy.company, 'Новая компания')
+        self.assertEqual(policy.price, 15000)
+
+    def test_cancellation_is_post_only_and_preserves_policy(self):
+        policy = Policy.objects.create(
+            user=self.user,
+            car=self.car,
+            company='Страховая компания',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=12500,
+        )
+        cancel_url = reverse('web_policies:policy_cancel', args=[policy.pk])
+
+        self.assertEqual(self.client.get(cancel_url).status_code, 405)
+        response = self.client.post(cancel_url)
+
+        self.assertEqual(response.status_code, 302)
+        policy.refresh_from_db()
+        self.assertTrue(policy.is_cancelled)
+        self.assertEqual(policy.get_status(), 'отменён')
+        self.assertEqual(Policy.objects.count(), 1)
+        self.assertEqual(
+            self.client.get(
+                reverse('web_policies:policies_list'),
+                {'status': 'cancelled'},
+            ).context['total_count'],
+            1,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('web_policies:policies_list'),
+                {'status': 'active'},
+            ).context['total_count'],
+            0,
+        )
+
+    def test_policy_cancellation_form_enforces_csrf(self):
+        policy = Policy.objects.create(
+            user=self.user,
+            car=self.car,
+            company='Страховая компания',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=12500,
+        )
+        client = Client(enforce_csrf_checks=True)
+        detail = client.get(
+            reverse('web_policies:policy_detail', args=[policy.pk]),
+        )
+        cancel_url = reverse('web_policies:policy_cancel', args=[policy.pk])
+
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(client.post(cancel_url).status_code, 403)
+        token = re.search(
+            r'name="csrfmiddlewaretoken" value="([^"]+)"',
+            detail.content.decode(),
+        ).group(1)
+
+        response = client.post(cancel_url, HTTP_X_CSRFTOKEN=token)
+
+        self.assertEqual(response.status_code, 302)
+        policy.refresh_from_db()
+        self.assertTrue(policy.is_cancelled)

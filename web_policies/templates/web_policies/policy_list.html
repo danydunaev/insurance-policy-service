@@ -4,6 +4,10 @@
 
 {% block content %}
 <h1>Полисы</h1>
+<p>
+    <a class="btn btn-primary mb-3"
+       href="{% url 'web_policies:policy_create' %}">Создать полис</a>
+</p>
 
 <form method="get" class="row g-2 mb-4">
     {% if form.errors %}
@@ -47,6 +51,8 @@
                 </span>
                 {% if policy.status == "истёк" %}
                     <span class="badge bg-danger">истёк</span>
+                {% elif policy.status == "отменён" %}
+                    <span class="badge bg-secondary">отменён</span>
                 {% elif policy.status == "истекает" %}
                     <span class="badge bg-warning text-dark">истекает</span>
                 {% else %}

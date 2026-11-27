@@ -23,7 +23,13 @@ class PolicyAdmin(admin.ModelAdmin):
         'user__full_name',
         'car__license_plate',
     )
-    list_filter = ('company', 'policy_type', 'start_date', 'end_date')
+    list_filter = (
+        'company',
+        'policy_type',
+        'start_date',
+        'end_date',
+        'is_cancelled',
+    )
     ordering = ('end_date', 'pk')
     date_hierarchy = 'end_date'
     list_select_related = ('user', 'car')

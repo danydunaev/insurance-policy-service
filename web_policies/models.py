@@ -26,6 +26,10 @@ class Policy(models.Model):
         decimal_places=2,
         verbose_name="Стоимость",
     )
+    is_cancelled = models.BooleanField(
+        default=False,
+        verbose_name="Полис отменён",
+    )
 
     class Meta:
         ordering = ["end_date"]
@@ -33,6 +37,8 @@ class Policy(models.Model):
         verbose_name_plural = "Страховые полисы"
 
     def get_status(self, today=None):
+        if self.is_cancelled:
+            return "отменён"
         today = today or date.today()
         if self.end_date < today:
             return "истёк"

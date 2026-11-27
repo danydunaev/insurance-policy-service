@@ -16,6 +16,19 @@
                 <p><strong>Тип:</strong> {{ policy.policy_type }}</p>
                 <p><strong>Период:</strong> {{ policy.start_date }} — {{ policy.end_date }}</p>
                 <p><strong>Стоимость:</strong> {{ policy.price|floatformat:2 }} ₽</p>
+                <p><strong>Статус:</strong> {{ policy.status }}</p>
+                <a class="btn btn-outline-primary"
+                   href="{% url 'web_policies:policy_edit' policy.pk %}">Редактировать</a>
+                {% if not policy.is_cancelled %}
+                    <form method="post"
+                          action="{% url 'web_policies:policy_cancel' policy.pk %}"
+                          class="d-inline">
+                        {% csrf_token %}
+                        <button class="btn btn-outline-danger" type="submit">
+                            Отменить полис
+                        </button>
+                    </form>
+                {% endif %}
             </div>
         </div>
     {% else %}

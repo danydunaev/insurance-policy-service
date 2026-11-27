@@ -65,6 +65,7 @@ class PolicyFilterForm(forms.Form):
             ('active', 'Активен'),
             ('expiring', 'Истекает'),
             ('expired', 'Истёк'),
+            ('cancelled', 'Отменён'),
         ),
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
@@ -112,4 +113,71 @@ class PolicyFilterForm(forms.Form):
             raise ValidationError(
                 'Начало диапазона не может быть позже его окончания.'
             )
+        return cleaned_data
+
+
+class PolicyForm(forms.ModelForm):
+    price = forms.DecimalField(
+        label='Стоимость',
+        min_value=0,
+        max_digits=12,
+        decimal_places=2,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'min': '0',
+            'step': '0.01',
+        }),
+    )
+
+    class Meta:
+        model = Policy
+        fields = (
+            'user',
+            'car',
+            'company',
+            'policy_type',
+            'start_date',
+            'end_date',
+            'price',
+        )
+        widgets = {
+            'user': forms.Select(attrs={'class': 'form-select'}),
+            'car': forms.Select(attrs={'class': 'form-select'}),
+            'company': forms.TextInput(attrs={'class': 'form-control'}),
+            'policy_type': forms.TextInput(attrs={'class': 'form-control'}),
+            'start_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'class': 'form-control', 'type': 'date'},
+            ),
+            'end_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'class': 'form-control', 'type': 'date'},
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['user'].queryset = User.objects.order_by('full_name')
+        self.fields['car'].queryset = Car.objects.select_related(
+            'owner',
+        ).order_by('license_plate')
+
+    def clean(self):
+        cleaned_data = super().clean()
+        user = cleaned_data.get('user')
+        car = cleaned_data.get('car')
+        start_date = cleaned_data.get('start_date')
+        end_date = cleaned_data.get('end_date')
+
+        if user and car and car.owner_id != user.pk:
+            self.add_error(
+                'car',
+                'Выбранный автомобиль не принадлежит указанному владельцу.',
+            )
+        if start_date and end_date and end_date < start_date:
+            self.add_error(
+                'end_date',
+                'Дата окончания не может быть раньше даты начала.',
+            )
+
         return cleaned_data

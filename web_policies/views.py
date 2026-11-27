@@ -2,13 +2,15 @@
 
 from datetime import date, timedelta
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Max, Min, Sum, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods, require_POST
 
 from web_users.models import User
 
-from .forms import PolicyFilterForm
+from .forms import PolicyFilterForm, PolicyForm
 from .models import Policy
 
 
@@ -48,14 +50,19 @@ def _policy_list_context(request, policies):
         policies = policies.filter(policy_type__iexact=policy_type)
 
     today = date.today()
-    if is_valid and status == "expired":
+    if is_valid and status == "cancelled":
+        policies = policies.filter(is_cancelled=True)
+    elif is_valid and status == "expired":
+        policies = policies.filter(is_cancelled=False)
         policies = policies.filter(end_date__lt=today)
     elif is_valid and status == "expiring":
+        policies = policies.filter(is_cancelled=False)
         policies = policies.exclude(end_date__lt=today).filter(
             end_date__gte=today,
             end_date__lte=today + timedelta(days=30),
         )
     elif is_valid and status == "active":
+        policies = policies.filter(is_cancelled=False)
         policies = policies.exclude(end_date__lt=today).filter(
             end_date__gt=today + timedelta(days=30),
         )
@@ -99,6 +106,57 @@ def policy_detail(request, policy_id):
         "web_policies/policy_detail.html",
         {"policy": policy},
     )
+
+
+@require_http_methods(['GET', 'POST'])
+def policy_create(request):
+    form = PolicyForm(
+        request.POST if request.method == 'POST' else None,
+    )
+    if request.method == 'POST' and form.is_valid():
+        policy = form.save()
+        messages.success(request, 'Страховой полис создан.')
+        return redirect('web_policies:policy_detail', policy_id=policy.pk)
+    return render(
+        request,
+        'web_policies/policy_form.html',
+        {'form': form, 'page_title': 'Создание полиса'},
+    )
+
+
+@require_http_methods(['GET', 'POST'])
+def policy_edit(request, policy_id):
+    policy = get_object_or_404(
+        Policy.objects.select_related('user', 'car'),
+        pk=policy_id,
+    )
+    form = PolicyForm(
+        request.POST if request.method == 'POST' else None,
+        instance=policy,
+    )
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'Изменения полиса сохранены.')
+        return redirect('web_policies:policy_detail', policy_id=policy.pk)
+    return render(
+        request,
+        'web_policies/policy_form.html',
+        {
+            'form': form,
+            'policy': policy,
+            'page_title': f'Редактирование полиса №{policy.pk}',
+        },
+    )
+
+
+@require_POST
+def policy_cancel(request, policy_id):
+    policy = get_object_or_404(Policy, pk=policy_id)
+    if not policy.is_cancelled:
+        policy.is_cancelled = True
+        policy.save(update_fields=('is_cancelled',))
+        messages.success(request, 'Полис отменён.')
+    return redirect('web_policies:policy_detail', policy_id=policy.pk)
 
 
 def policies_by_user(request, user_id):
