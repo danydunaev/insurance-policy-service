@@ -40,5 +40,9 @@ class Policy(models.Model):
             return "истекает"
         return "активен"
 
+    @property
+    def status(self):
+        return self.get_status()
+
     def __str__(self):
         return f"Полис №{self.pk} — {self.company}"

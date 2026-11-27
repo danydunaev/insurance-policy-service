@@ -6,49 +6,27 @@
 <h1>Полисы</h1>
 
 <form method="get" class="row g-2 mb-4">
-    <div class="col-md-3">
-        <input class="form-control" type="search" name="q"
-               value="{{ search }}" placeholder="Поиск по владельцу, компании, госномеру">
+    {% if form.errors %}
+    <div class="col-12 alert alert-danger" role="alert">
+        Проверьте параметры фильтрации:
+        {{ form.errors }}
     </div>
-    <div class="col-md-2">
-        <select class="form-select" name="company">
-            <option value="">Все компании</option>
-            {% for item in companies %}
-            <option value="{{ item }}" {% if company == item %}selected{% endif %}>{{ item }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select class="form-select" name="type">
-            <option value="">Все типы</option>
-            {% for item in types %}
-            <option value="{{ item }}" {% if policy_type == item %}selected{% endif %}>{{ item }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select class="form-select" name="status">
-            <option value="">Любой статус</option>
-            <option value="active" {% if status == "active" %}selected{% endif %}>Активен</option>
-            <option value="expiring" {% if status == "expiring" %}selected{% endif %}>Истекает</option>
-            <option value="expired" {% if status == "expired" %}selected{% endif %}>Истёк</option>
-        </select>
-    </div>
-    <div class="col-md-2">
-        <select class="form-select" name="sort">
-            <option value="end_date" {% if sort == "end_date" %}selected{% endif %}>Сначала заканчивающиеся</option>
-            <option value="-end_date" {% if sort == "-end_date" %}selected{% endif %}>Сначала дальние</option>
-            <option value="company" {% if sort == "company" %}selected{% endif %}>По компании</option>
-            <option value="price" {% if sort == "price" %}selected{% endif %}>Цена по возрастанию</option>
-            <option value="-price" {% if sort == "-price" %}selected{% endif %}>Цена по убыванию</option>
-        </select>
-    </div>
+    {% endif %}
+    <div class="col-md-3">{{ form.q.label_tag }}{{ form.q }}</div>
+    <div class="col-md-2">{{ form.company.label_tag }}{{ form.company }}</div>
+    <div class="col-md-2">{{ form.type.label_tag }}{{ form.type }}</div>
+    <div class="col-md-2">{{ form.user.label_tag }}{{ form.user }}</div>
+    <div class="col-md-2">{{ form.car.label_tag }}{{ form.car }}</div>
+    <div class="col-md-2">{{ form.end_date_from.label_tag }}{{ form.end_date_from }}</div>
+    <div class="col-md-2">{{ form.end_date_to.label_tag }}{{ form.end_date_to }}</div>
+    <div class="col-md-2">{{ form.status.label_tag }}{{ form.status }}</div>
+    <div class="col-md-3">{{ form.sort.label_tag }}{{ form.sort }}</div>
     <div class="col-md-1">
         <button class="btn btn-primary w-100" type="submit">OK</button>
     </div>
 </form>
 
-<p>Всего полисов: {{ policies|length }}</p>
+<p>Всего полисов: {{ total_count }}</p>
 
 <ul class="list-group">
     {% for policy in policies %}
@@ -59,7 +37,7 @@
                     ({{ policy.policy_type }})
                 </a><br>
                 <small>
-                    {{ policy.user_name }} · {{ policy.car_plate }}
+                    {{ policy.user.full_name }} · {{ policy.car.license_plate }}
                     · {{ policy.start_date }} — {{ policy.end_date }}
                 </small>
             </div>

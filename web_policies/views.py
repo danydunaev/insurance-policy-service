@@ -3,45 +3,59 @@
 from datetime import date, timedelta
 
 from django.core.paginator import Paginator
-from django.db.models import Avg, Count, Max, Min, Sum, F, Q
+from django.db.models import Avg, Count, Max, Min, Sum, Q
 from django.shortcuts import get_object_or_404, render
 
 from web_users.models import User
 
+from .forms import PolicyFilterForm
 from .models import Policy
 
 
-def policies_list(request):
-    """Список полисов с фильтрацией, поиском, сортировкой и пагинацией."""
-    search = request.GET.get("q", "").strip()
-    company = request.GET.get("company", "").strip()
-    policy_type = request.GET.get("type", "").strip()
-    status = request.GET.get("status", "").strip()
-    sort = request.GET.get("sort", "end_date")
+def _policy_list_context(request, policies):
+    form = PolicyFilterForm(request.GET)
+    is_valid = form.is_valid()
+    if is_valid:
+        filters = form.cleaned_data
+        search = filters['q'].strip()
+        company = filters['company']
+        policy_type = filters['type']
+        status = filters['status']
+        sort = filters['sort'] or 'end_date'
+        if filters['user']:
+            policies = policies.filter(user=filters['user'])
+        if filters['car']:
+            policies = policies.filter(car=filters['car'])
+        if filters['end_date_from']:
+            policies = policies.filter(end_date__gte=filters['end_date_from'])
+        if filters['end_date_to']:
+            policies = policies.filter(end_date__lte=filters['end_date_to'])
+    else:
+        search = company = policy_type = status = sort = ''
 
-    policies = Policy.objects.select_related("user", "car")
+    policies = policies.select_related("user", "car")
 
-    if search:
+    if is_valid and search:
         policies = policies.filter(
             Q(company__icontains=search)
             | Q(policy_type__icontains=search)
             | Q(user__full_name__icontains=search)
             | Q(car__license_plate__icontains=search)
         )
-    if company:
+    if is_valid and company:
         policies = policies.filter(company__iexact=company)
-    if policy_type:
+    if is_valid and policy_type:
         policies = policies.filter(policy_type__iexact=policy_type)
 
     today = date.today()
-    if status == "expired":
+    if is_valid and status == "expired":
         policies = policies.filter(end_date__lt=today)
-    elif status == "expiring":
+    elif is_valid and status == "expiring":
         policies = policies.exclude(end_date__lt=today).filter(
             end_date__gte=today,
             end_date__lte=today + timedelta(days=30),
         )
-    elif status == "active":
+    elif is_valid and status == "active":
         policies = policies.exclude(end_date__lt=today).filter(
             end_date__gt=today + timedelta(days=30),
         )
@@ -53,47 +67,24 @@ def policies_list(request):
         "price": "price",
         "-price": "-price",
     }
-    policies = policies.annotate(
-        user_name=F("user__full_name"),
-        car_plate=F("car__license_plate"),
-        car_model=F("car__model"),
-    ).order_by(sort_fields.get(sort, "end_date"), "pk")
-
-    result = []
-    for policy in policies:
-        result.append({
-            "id": policy.pk,
-            "company": policy.company,
-            "policy_type": policy.policy_type,
-            "start_date": policy.start_date,
-            "end_date": policy.end_date,
-            "price": policy.price,
-            "user_name": policy.user_name,
-            "car_plate": policy.car_plate,
-            "car_model": policy.car_model,
-            "status": policy.get_status(today),
-        })
-
-    page_obj = Paginator(result, 5).get_page(request.GET.get("page"))
-    context = {
+    policies = policies.order_by(sort_fields.get(sort, "end_date"), "pk")
+    page_obj = Paginator(policies, 5).get_page(request.GET.get("page"))
+    return {
         "policies": page_obj,
         "page_obj": page_obj,
+        "total_count": page_obj.paginator.count,
         "search": search,
+        "form": form,
         "company": company,
         "policy_type": policy_type,
         "status": status,
         "sort": sort,
-        "companies": (
-            Policy.objects.values_list("company", flat=True)
-            .distinct()
-            .order_by("company")
-        ),
-        "types": (
-            Policy.objects.values_list("policy_type", flat=True)
-            .distinct()
-            .order_by("policy_type")
-        ),
     }
+
+
+def policies_list(request):
+    """Список полисов с фильтрацией, поиском, сортировкой и пагинацией."""
+    context = _policy_list_context(request, Policy.objects.all())
     return render(request, "web_policies/policy_list.html", context)
 
 
@@ -112,27 +103,14 @@ def policy_detail(request, policy_id):
 
 def policies_by_user(request, user_id):
     """Полисы конкретного пользователя."""
-    get_object_or_404(User, pk=user_id)
-    policies = (
-        Policy.objects
-        .select_related("user", "car")
-        .filter(user_id=user_id)
-        .order_by("-start_date", "pk")
+    user = get_object_or_404(User, pk=user_id)
+    context = _policy_list_context(
+        request,
+        Policy.objects.filter(user_id=user.pk),
     )
-    result = [{
-        "id": policy.pk,
-        "company": policy.company,
-        "policy_type": policy.policy_type,
-        "start_date": policy.start_date,
-        "end_date": policy.end_date,
-        "price": policy.price,
-        "user_name": policy.user.full_name,
-        "car_plate": policy.car.license_plate,
-        "car_model": policy.car.model,
-        "status": policy.get_status(),
-    } for policy in policies]
     return render(request, "web_policies/policy_list.html", {
-        "policies": result,
+        **context,
+        "selected_user": user,
     })
 
 
