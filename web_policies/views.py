@@ -1,151 +1,162 @@
-"""View-функции приложения web_policies. ПР7: данные из SQLite."""
+"""Представления приложения страховых полисов."""
 
-import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
-from django.shortcuts import render
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, Max, Min, Sum, F, Q
+from django.shortcuts import get_object_or_404, render
 
-DB_PATH = "data/insurance.sqlite"
+from web_users.models import User
 
-
-def _connect():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+from .models import Policy
 
 
 def policies_list(request):
-    """Список всех полисов с именами владельцев и авто."""
-    conn = _connect()
-    policies = conn.execute(
-        """
-        SELECT p.id,
-               p.company,
-               p.policy_type,
-               p.start_date,
-               p.end_date,
-               p.price,
-               u.full_name     AS user_name,
-               c.license_plate AS car_plate,
-               c.model         AS car_model
-        FROM policies p
-        JOIN users u ON p.user_id = u.id
-        JOIN cars  c ON p.car_id  = c.id
-        ORDER BY p.end_date;
-        """
-    ).fetchall()
-    conn.close()
+    """Список полисов с фильтрацией, поиском, сортировкой и пагинацией."""
+    search = request.GET.get("q", "").strip()
+    company = request.GET.get("company", "").strip()
+    policy_type = request.GET.get("type", "").strip()
+    status = request.GET.get("status", "").strip()
+    sort = request.GET.get("sort", "end_date")
 
-    # Для шаблона заранее посчитаем статус
-    today = date.today().isoformat()
+    policies = Policy.objects.select_related("user", "car")
+
+    if search:
+        policies = policies.filter(
+            Q(company__icontains=search)
+            | Q(policy_type__icontains=search)
+            | Q(user__full_name__icontains=search)
+            | Q(car__license_plate__icontains=search)
+        )
+    if company:
+        policies = policies.filter(company__iexact=company)
+    if policy_type:
+        policies = policies.filter(policy_type__iexact=policy_type)
+
+    today = date.today()
+    if status == "expired":
+        policies = policies.filter(end_date__lt=today)
+    elif status == "expiring":
+        policies = policies.exclude(end_date__lt=today).filter(
+            end_date__gte=today,
+            end_date__lte=today + timedelta(days=30),
+        )
+    elif status == "active":
+        policies = policies.exclude(end_date__lt=today).filter(
+            end_date__gt=today + timedelta(days=30),
+        )
+
+    sort_fields = {
+        "end_date": "end_date",
+        "-end_date": "-end_date",
+        "company": "company",
+        "price": "price",
+        "-price": "-price",
+    }
+    policies = policies.annotate(
+        user_name=F("user__full_name"),
+        car_plate=F("car__license_plate"),
+        car_model=F("car__model"),
+    ).order_by(sort_fields.get(sort, "end_date"), "pk")
+
     result = []
-    for row in policies:
-        policy = dict(row)
-        if row["end_date"] < today:
-            policy["status"] = "истёк"
-        else:
-            # дней до окончания
-            from datetime import datetime
-            days_left = (
-                datetime.strptime(row["end_date"], "%Y-%m-%d").date()
-                - date.today()
-            ).days
-            policy["status"] = "истекает" if days_left <= 30 else "активен"
-        result.append(policy)
+    for policy in policies:
+        result.append({
+            "id": policy.pk,
+            "company": policy.company,
+            "policy_type": policy.policy_type,
+            "start_date": policy.start_date,
+            "end_date": policy.end_date,
+            "price": policy.price,
+            "user_name": policy.user_name,
+            "car_plate": policy.car_plate,
+            "car_model": policy.car_model,
+            "status": policy.get_status(today),
+        })
 
-    return render(request, "web_policies/policy_list.html", {"policies": result})
+    page_obj = Paginator(result, 5).get_page(request.GET.get("page"))
+    context = {
+        "policies": page_obj,
+        "page_obj": page_obj,
+        "search": search,
+        "company": company,
+        "policy_type": policy_type,
+        "status": status,
+        "sort": sort,
+        "companies": (
+            Policy.objects.values_list("company", flat=True)
+            .distinct()
+            .order_by("company")
+        ),
+        "types": (
+            Policy.objects.values_list("policy_type", flat=True)
+            .distinct()
+            .order_by("policy_type")
+        ),
+    }
+    return render(request, "web_policies/policy_list.html", context)
 
 
 def policy_detail(request, policy_id):
-    """Карточка полиса по id."""
-    conn = _connect()
-    row = conn.execute(
-        """
-        SELECT p.id,
-               p.company,
-               p.policy_type,
-               p.start_date,
-               p.end_date,
-               p.price,
-               u.full_name     AS user_name,
-               u.phone         AS user_phone,
-               u.email         AS user_email,
-               c.license_plate AS car_plate,
-               c.model         AS car_model
-        FROM policies p
-        JOIN users u ON p.user_id = u.id
-        JOIN cars  c ON p.car_id  = c.id
-        WHERE p.id = ?;
-        """,
-        [policy_id],
-    ).fetchone()
-    conn.close()
-
-    policy = dict(row) if row else None
+    """Карточка полиса по идентификатору."""
+    policy = get_object_or_404(
+        Policy.objects.select_related("user", "car"),
+        pk=policy_id,
+    )
     return render(
         request,
         "web_policies/policy_detail.html",
         {"policy": policy},
-        status=404 if policy is None else 200,
     )
 
 
-def policies_by_user(request, user_id: int):
-    """Полисы выбранного пользователя (параметризованный запрос)."""
-    conn = _connect()
-    rows = conn.execute(
-        """
-        SELECT p.id, p.company, p.policy_type, p.start_date, p.end_date, p.price
-        FROM policies p
-        WHERE p.user_id = ?
-        ORDER BY p.start_date DESC;
-        """,
-        [user_id],
-    ).fetchall()
-    conn.close()
-
-    return render(
-        request,
-        "web_policies/policy_list.html",
-        {"policies": [dict(r) for r in rows]},
+def policies_by_user(request, user_id):
+    """Полисы конкретного пользователя."""
+    get_object_or_404(User, pk=user_id)
+    policies = (
+        Policy.objects
+        .select_related("user", "car")
+        .filter(user_id=user_id)
+        .order_by("-start_date", "pk")
     )
+    result = [{
+        "id": policy.pk,
+        "company": policy.company,
+        "policy_type": policy.policy_type,
+        "start_date": policy.start_date,
+        "end_date": policy.end_date,
+        "price": policy.price,
+        "user_name": policy.user.full_name,
+        "car_plate": policy.car.license_plate,
+        "car_model": policy.car.model,
+        "status": policy.get_status(),
+    } for policy in policies]
+    return render(request, "web_policies/policy_list.html", {
+        "policies": result,
+    })
 
 
 def statistics(request):
-    """Страница статистики: количество и сумма по компаниям + общая статистика."""
-    conn = _connect()
-
-    general = dict(conn.execute(
-        """
-        SELECT COUNT(*) AS total_policies,
-               SUM(price) AS total_price,
-               AVG(price) AS avg_price,
-               MIN(price) AS min_price,
-               MAX(price) AS max_price
-        FROM policies;
-        """
-    ).fetchone() or {})
-
-    by_company = [dict(r) for r in conn.execute(
-        """
-        SELECT company,
-               COUNT(*)   AS cnt,
-               SUM(price) AS total
-        FROM policies
-        GROUP BY company
-        ORDER BY total DESC;
-        """
-    ).fetchall()]
-
-    by_type = [dict(r) for r in conn.execute(
-        """
-        SELECT policy_type, COUNT(*) AS cnt
-        FROM policies
-        GROUP BY policy_type;
-        """
-    ).fetchall()]
-
-    conn.close()
+    """Агрегированная статистика по полисам."""
+    general = Policy.objects.aggregate(
+        total_policies=Count("pk"),
+        total_price=Sum("price"),
+        avg_price=Avg("price"),
+        min_price=Min("price"),
+        max_price=Max("price"),
+    )
+    by_company = (
+        Policy.objects
+        .values("company")
+        .annotate(cnt=Count("pk"), total=Sum("price"))
+        .order_by("-total", "company")
+    )
+    by_type = (
+        Policy.objects
+        .values("policy_type")
+        .annotate(cnt=Count("pk"))
+        .order_by("-cnt", "policy_type")
+    )
     return render(
         request,
         "web_policies/statistics.html",

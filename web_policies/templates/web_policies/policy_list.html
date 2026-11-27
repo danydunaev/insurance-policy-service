@@ -5,6 +5,49 @@
 {% block content %}
 <h1>Полисы</h1>
 
+<form method="get" class="row g-2 mb-4">
+    <div class="col-md-3">
+        <input class="form-control" type="search" name="q"
+               value="{{ search }}" placeholder="Поиск по владельцу, компании, госномеру">
+    </div>
+    <div class="col-md-2">
+        <select class="form-select" name="company">
+            <option value="">Все компании</option>
+            {% for item in companies %}
+            <option value="{{ item }}" {% if company == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select class="form-select" name="type">
+            <option value="">Все типы</option>
+            {% for item in types %}
+            <option value="{{ item }}" {% if policy_type == item %}selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select class="form-select" name="status">
+            <option value="">Любой статус</option>
+            <option value="active" {% if status == "active" %}selected{% endif %}>Активен</option>
+            <option value="expiring" {% if status == "expiring" %}selected{% endif %}>Истекает</option>
+            <option value="expired" {% if status == "expired" %}selected{% endif %}>Истёк</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select class="form-select" name="sort">
+            <option value="end_date" {% if sort == "end_date" %}selected{% endif %}>Сначала заканчивающиеся</option>
+            <option value="-end_date" {% if sort == "-end_date" %}selected{% endif %}>Сначала дальние</option>
+            <option value="company" {% if sort == "company" %}selected{% endif %}>По компании</option>
+            <option value="price" {% if sort == "price" %}selected{% endif %}>Цена по возрастанию</option>
+            <option value="-price" {% if sort == "-price" %}selected{% endif %}>Цена по убыванию</option>
+        </select>
+    </div>
+    <div class="col-md-1">
+        <button class="btn btn-primary w-100" type="submit">OK</button>
+    </div>
+</form>
+
 <p>Всего полисов: {{ policies|length }}</p>
 
 <ul class="list-group">
@@ -37,4 +80,26 @@
         <li class="list-group-item">Полисов нет.</li>
     {% endfor %}
 </ul>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<nav aria-label="Навигация по страницам">
+    <ul class="pagination justify-content-center">
+        {% if page_obj.has_previous %}
+        <li class="page-item">
+            <a class="page-link" href="?{% for key,value in request.GET.items %}{% if key != 'page' %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}page={{ page_obj.previous_page_number }}">Назад</a>
+        </li>
+        {% endif %}
+        {% for number in page_obj.paginator.page_range %}
+        <li class="page-item {% if number == page_obj.number %}active{% endif %}">
+            <a class="page-link" href="?{% for key,value in request.GET.items %}{% if key != 'page' %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}page={{ number }}">{{ number }}</a>
+        </li>
+        {% endfor %}
+        {% if page_obj.has_next %}
+        <li class="page-item">
+            <a class="page-link" href="?{% for key,value in request.GET.items %}{% if key != 'page' %}{{ key }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}page={{ page_obj.next_page_number }}">Далее</a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
 {% endblock %}

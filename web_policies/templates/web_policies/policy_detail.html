@@ -9,9 +9,9 @@
         <div class="card">
             <div class="card-body">
                 <h2>Полис №{{ policy.id }}</h2>
-                <p><strong>Владелец:</strong> {{ policy.user_name }} ({{ policy.user_email }})</p>
-                <p><strong>Телефон:</strong> {{ policy.user_phone }}</p>
-                <p><strong>Автомобиль:</strong> {{ policy.car_plate }} ({{ policy.car_model }})</p>
+                <p><strong>Владелец:</strong> {{ policy.user.full_name }} ({{ policy.user.email }})</p>
+                <p><strong>Телефон:</strong> {{ policy.user.phone }}</p>
+                <p><strong>Автомобиль:</strong> {{ policy.car.license_plate }} ({{ policy.car.model }})</p>
                 <p><strong>Компания:</strong> {{ policy.company }}</p>
                 <p><strong>Тип:</strong> {{ policy.policy_type }}</p>
                 <p><strong>Период:</strong> {{ policy.start_date }} — {{ policy.end_date }}</p>

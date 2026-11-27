@@ -1,5 +1,30 @@
 # Сервис учёта страховых полисов
 
+## ПР9: Django ORM
+
+В ПР9 слой прямых SQL-запросов заменён на Django ORM.
+
+- `User` и `Car` описаны в `web_users/models.py`;
+- `Policy` описан в `web_policies/models.py`;
+- связи: `Car.owner -> User`, `Policy.user -> User`, `Policy.car -> Car`;
+- удаление владельцев и автомобилей запрещено при наличии связанных записей (`PROTECT`);
+- структура базы создаётся миграциями Django;
+- исходная база ПР7 сохраняется в `data/insurance.sqlite`;
+- данные перенесены в целевую Django-базу `db.sqlite3` скриптом `db/import_sqlite_to_orm.py`;
+- представления используют `filter()`, `exclude()`, `get()`, `select_related()`,
+  `annotate()`, `Count()`, `Sum()`, `Avg()`, `Min()`, `Max()`, поиск `icontains`,
+  сортировку, защищённую от произвольных значений, и `Paginator`.
+
+### Команды ПР9
+
+```bash
+venv/bin/python manage.py makemigrations
+venv/bin/python manage.py migrate
+venv/bin/python db/import_sqlite_to_orm.py
+venv/bin/python manage.py check
+venv/bin/python manage.py runserver
+```
+
 Приложение на Python для автоматизации учёта страховых полисов клиентов страховой компании. Изначально — консольное приложение (ПР1–ПР3), на ПР5 дополнено **веб-интерфейсом на Django**, на ПР6 веб-интерфейс **переведён на систему шаблонов Django**, на ПР7 данные перенесены в **реляционную базу данных SQLite**.
 
 ## Назначение
