@@ -4,6 +4,9 @@ View-функции приложения homepage.
 """
 
 from django.shortcuts import render
+from django.views.generic import TemplateView
+
+from insurance.utils import DataMixin
 
 # ============================================================
 # ВОПРОС ТАБЛИЦЫ №9: Обработка HTTP-запроса
@@ -22,16 +25,11 @@ from django.shortcuts import render
 # ============================================================
 
 
-def index(request):
-    """
-    Главная страница.
+class HomePageView(DataMixin, TemplateView):
+    """Главная страница на основе шаблона."""
 
-    ВОПРОС ТАБЛИЦЫ №11: Формирование HTML-страницы
-    Было (ПР5): content = "..." → page() → HttpResponse
-    Стало (ПР6): render() → homepage/index.html → base.html
-    HTML формируется шаблоном, а не Python-кодом.
-    """
-    return render(request, 'homepage/index.html')
+    template_name = 'homepage/index.html'
+    title_page = 'Главная'
 
 
 def page_not_found(request, exception):

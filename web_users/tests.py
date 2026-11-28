@@ -1,12 +1,13 @@
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import resolve, reverse
 
 from web_policies.models import Policy
 
 from .admin import CarPolicyInline, CarInline, UserPolicyInline
 from .models import Car, User
+from .views import UserListView
 
 
 class InsuranceAdminTests(TestCase):
@@ -68,3 +69,18 @@ class InsuranceAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.user.full_name)
         self.assertContains(response, self.policy.company)
+
+
+class UserListViewTests(TestCase):
+    def test_user_list_uses_list_view_and_annotates_related_counts(self):
+        user = User.objects.create(full_name='Тестовый пользователь')
+        url = reverse('web_users:users_list')
+
+        self.assertIs(resolve(url).func.view_class, UserListView)
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['title'], 'Пользователи')
+        self.assertEqual(response.context['users'][0].pk, user.pk)
+        self.assertEqual(response.context['users'][0].cars_count, 0)
+        self.assertEqual(response.context['users'][0].policies_count, 0)

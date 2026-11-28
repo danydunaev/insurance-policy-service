@@ -1,19 +1,25 @@
 """Представления приложения пользователей."""
 
 from django.db.models import Count
-from django.shortcuts import render
+from django.views.generic import ListView
 
+from insurance.utils import DataMixin
 from .models import User
 
 
-def users_list(request):
-    """Список пользователей с количеством их автомобилей и полисов."""
-    users = (
-        User.objects
-        .annotate(
-            cars_count=Count("cars", distinct=True),
-            policies_count=Count("policies", distinct=True),
+class UserListView(DataMixin, ListView):
+    model = User
+    template_name = 'web_users/users_list.html'
+    context_object_name = 'users'
+    title_page = 'Пользователи'
+    paginate_by = None
+
+    def get_queryset(self):
+        return (
+            User.objects
+            .annotate(
+                cars_count=Count("cars", distinct=True),
+                policies_count=Count("policies", distinct=True),
+            )
+            .order_by("full_name")
         )
-        .order_by("full_name")
-    )
-    return render(request, "web_users/users_list.html", {"users": users})

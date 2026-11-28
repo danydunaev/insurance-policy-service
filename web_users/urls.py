@@ -6,5 +6,5 @@ from . import views
 app_name = 'web_users'
 
 urlpatterns = [
-    path('', views.users_list, name='users_list'),
+    path('', views.UserListView.as_view(), name='users_list'),
 ]
