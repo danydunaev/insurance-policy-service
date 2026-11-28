@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}
-    {% if policy %}Полис №{{ policy.id }}{% else %}Полис не найден{% endif %}
-{% endblock %}
+{% block title %}{{ title }} — Страховые полисы{% endblock %}
 
 {% block content %}
     {% if policy %}

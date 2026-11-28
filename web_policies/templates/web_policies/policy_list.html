@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}Полисы — Страховые полисы{% endblock %}
+{% block title %}{{ title }} — Страховые полисы{% endblock %}
 
 {% block content %}
-<h1>Полисы</h1>
+<h1>{{ title }}</h1>
+<p>{{ page_description }}</p>
 <p>
     <a class="btn btn-primary mb-3"
        href="{% url 'web_policies:policy_create' %}">Создать полис</a>

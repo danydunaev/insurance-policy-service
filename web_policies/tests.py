@@ -7,12 +7,20 @@ from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
+from django.urls import resolve, reverse
 
 from web_users.models import Car, User
 
 from .admin import PolicyAdmin
 from .models import Policy
+from .views import (
+    PoliciesByUserView,
+    PolicyCreateView,
+    PolicyDetailView,
+    PolicyListView,
+    PolicyStatisticsView,
+    PolicyUpdateView,
+)
 
 
 class PolicyAdminAndListTests(TestCase):
@@ -81,6 +89,16 @@ class PolicyAdminAndListTests(TestCase):
         html = unquote(response.content.decode())
         self.assertIn('q=Страховая', html)
         self.assertIn('company=Страховая А', html)
+
+    def test_policy_list_handles_invalid_page_numbers(self):
+        url = reverse('web_policies:policies_list')
+
+        for page, expected_page in (('invalid', 1), ('99', 2)):
+            with self.subTest(page=page):
+                response = self.client.get(url, {'page': page})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['page_obj'].number, expected_page)
 
     def test_policy_list_joins_related_rows_without_n_plus_one_queries(self):
         with CaptureQueriesContext(connection) as queries:
@@ -169,6 +187,47 @@ class PolicyAdminAndListTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context['form'].errors)
         self.assertContains(response, 'Проверьте параметры фильтрации')
+
+    def test_policy_pages_use_class_based_views_and_mixin_titles(self):
+        routes = (
+            (
+                reverse('web_policies:policies_list'),
+                PolicyListView,
+                'Полисы',
+            ),
+            (
+                reverse('web_policies:by_user', args=[self.user.pk]),
+                PoliciesByUserView,
+                'Полисы владельца',
+            ),
+            (
+                reverse('web_policies:statistics'),
+                PolicyStatisticsView,
+                'Статистика по полисам',
+            ),
+            (
+                reverse('web_policies:policy_create'),
+                PolicyCreateView,
+                'Создание полиса',
+            ),
+            (
+                reverse('web_policies:policy_detail', args=[self.policies[0].pk]),
+                PolicyDetailView,
+                f'Полис №{self.policies[0].pk}',
+            ),
+            (
+                reverse('web_policies:policy_edit', args=[self.policies[0].pk]),
+                PolicyUpdateView,
+                'Редактирование полиса',
+            ),
+        )
+
+        for url, view_class, title in routes:
+            with self.subTest(url=url):
+                self.assertIs(resolve(url).func.view_class, view_class)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context['title'], title)
 
 
 class PolicyFormWorkflowTests(TestCase):
