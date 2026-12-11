@@ -50,6 +50,19 @@ INSTALLED_APPS = [
     'web_users.apps.WebUsersConfig',
     'web_policies.apps.WebPoliciesConfig',
 ]
+# ============================================================
+# ПР14: пользовательская модель. Клиент страховой компании
+# (web_users.User) теперь является и пользователем Django.
+# Должно быть указано ДО первой миграции с этой моделью.
+# ============================================================
+AUTH_USER_MODEL = 'web_users.User'
+LOGIN_URL = 'web_users:login'
+LOGIN_REDIRECT_URL = 'homepage:index'
+LOGOUT_REDIRECT_URL = 'homepage:index'
+
+EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
+EMAIL_FILE_PATH = BASE_DIR / 'sent_emails'
+DEFAULT_FROM_EMAIL = 'insurance@example.com'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -78,6 +91,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'web_policies.context_processors.navigation_context',
             ],
         },
     },

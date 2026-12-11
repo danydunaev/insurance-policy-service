@@ -1,10 +1,18 @@
+from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 
-class User(models.Model):
+class User(AbstractUser):
+    """Пользователь системы = клиент страховой компании.
+
+    Наследует AbstractUser: username, password, email,
+    first_name, last_name, is_staff, is_active, date_joined и т.д.
+    Добавляет предметные поля: full_name, phone.
+    """
     full_name = models.CharField(max_length=200, verbose_name="ФИО")
     phone = models.CharField(max_length=50, blank=True, verbose_name="Телефон")
-    email = models.EmailField(blank=True, verbose_name="E-mail")
+
+    REQUIRED_FIELDS = ['email', 'full_name']
 
     class Meta:
         ordering = ["full_name"]
@@ -12,7 +20,7 @@ class User(models.Model):
         verbose_name_plural = "Пользователи"
 
     def __str__(self):
-        return self.full_name
+        return self.full_name or self.username
 
 
 class Car(models.Model):

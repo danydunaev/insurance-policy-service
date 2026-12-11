@@ -2,8 +2,11 @@
 
 from datetime import date, timedelta
 
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib import messages
 from django.db.models import Avg, Count, Max, Min, Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -17,7 +20,7 @@ from .forms import PolicyFilterForm, PolicyForm
 from .models import Policy
 
 
-class PolicyListView(DataMixin, ListView):
+class PolicyListView(LoginRequiredMixin, DataMixin, ListView):
     model = Policy
     template_name = 'web_policies/policy_list.html'
     context_object_name = 'policies'
@@ -44,9 +47,17 @@ class PolicyListView(DataMixin, ListView):
         )
 
     def get_queryset(self):
-        self.form = PolicyFilterForm(self.request.GET)
+        self.form = PolicyFilterForm(
+            self.request.GET,
+            user=self.request.user,
+        )
         self.filter_valid = self.form.is_valid()
         policies = super().get_queryset()
+        if not (
+            self.request.user.has_perm('web_policies.view_policy')
+            or self.request.user.has_perm('web_policies.change_policy')
+        ):
+            policies = policies.filter(user=self.request.user)
         if self.filter_valid:
             filters = self.form.cleaned_data
             self.search = filters['q'].strip()
@@ -54,8 +65,6 @@ class PolicyListView(DataMixin, ListView):
             self.policy_type = filters['type']
             self.status = filters['status']
             self.sort = filters['sort'] or 'end_date'
-            if filters['user']:
-                policies = policies.filter(user=filters['user'])
             if filters['car']:
                 policies = policies.filter(car=filters['car'])
             if filters['end_date_from']:
@@ -136,6 +145,14 @@ class PoliciesByUserView(PolicyListView):
     title_page = 'Полисы владельца'
 
     def get_queryset(self):
+        if (
+            self.request.user.pk != int(self.kwargs['user_id'])
+            and not (
+                self.request.user.has_perm('web_policies.view_policy')
+                or self.request.user.has_perm('web_policies.change_policy')
+            )
+        ):
+            raise Http404
         self.selected_user = get_object_or_404(
             User,
             pk=self.kwargs['user_id'],
@@ -148,14 +165,20 @@ class PoliciesByUserView(PolicyListView):
         return context
 
 
-class PolicyDetailView(DataMixin, DetailView):
+class PolicyDetailView(LoginRequiredMixin, DataMixin, DetailView):
     model = Policy
     template_name = 'web_policies/policy_detail.html'
     context_object_name = 'policy'
     pk_url_kwarg = 'policy_id'
 
     def get_queryset(self):
-        return super().get_queryset().select_related('user', 'car')
+        policies = super().get_queryset().select_related('user', 'car')
+        if not (
+            self.request.user.has_perm('web_policies.view_policy')
+            or self.request.user.has_perm('web_policies.change_policy')
+        ):
+            policies = policies.filter(user=self.request.user)
+        return policies
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -165,14 +188,20 @@ class PolicyDetailView(DataMixin, DetailView):
         )
 
 
-class PolicyCreateView(DataMixin, CreateView):
+class PolicyCreateView(LoginRequiredMixin, DataMixin, CreateView):
     model = Policy
     form_class = PolicyForm
     template_name = 'web_policies/policy_form.html'
     context_object_name = 'policy'
     title_page = 'Создание полиса'
 
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
+
     def form_valid(self, form):
+        form.instance.user = self.request.user
         messages.success(self.request, 'Страховой полис создан.')
         return super().form_valid(form)
 
@@ -183,7 +212,7 @@ class PolicyCreateView(DataMixin, CreateView):
         )
 
 
-class PolicyUpdateView(DataMixin, UpdateView):
+class PolicyUpdateView(LoginRequiredMixin, DataMixin, UpdateView):
     model = Policy
     form_class = PolicyForm
     template_name = 'web_policies/policy_form.html'
@@ -192,7 +221,15 @@ class PolicyUpdateView(DataMixin, UpdateView):
     title_page = 'Редактирование полиса'
 
     def get_queryset(self):
-        return super().get_queryset().select_related('user', 'car')
+        policies = super().get_queryset().select_related('user', 'car')
+        if not self.request.user.has_perm('web_policies.change_policy'):
+            policies = policies.filter(user=self.request.user)
+        return policies
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.object.user
+        return kwargs
 
     def form_valid(self, form):
         messages.success(self.request, 'Изменения полиса сохранены.')
@@ -235,9 +272,13 @@ class PolicyStatisticsView(DataMixin, TemplateView):
         return context
 
 
+@login_required
 @require_POST
 def policy_cancel(request, policy_id):
-    policy = get_object_or_404(Policy, pk=policy_id)
+    policies = Policy.objects.all()
+    if not request.user.has_perm('web_policies.cancel_any_policy'):
+        policies = policies.filter(user=request.user)
+    policy = get_object_or_404(policies, pk=policy_id)
     if not policy.is_cancelled:
         policy.is_cancelled = True
         policy.save(update_fields=('is_cancelled',))

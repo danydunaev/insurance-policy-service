@@ -4,6 +4,7 @@ from urllib.parse import unquote
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
 from django.db import connection
 from django.test import Client, TestCase
 from django.test.utils import CaptureQueriesContext
@@ -31,7 +32,10 @@ class PolicyAdminAndListTests(TestCase):
             password='test-password',
         )
         self.client.force_login(self.admin_user)
-        self.user = User.objects.create(full_name='Петров Пётр Петрович')
+        self.user = User.objects.create(
+            username='petrov',
+            full_name='Петров Пётр Петрович',
+        )
         self.car = Car.objects.create(
             owner=self.user,
             license_plate='В456ГД',
@@ -125,13 +129,12 @@ class PolicyAdminAndListTests(TestCase):
         self.assertEqual(response.context['total_count'], 7)
         self.assertEqual(len(response.context['policies']), 5)
 
-    def test_policy_list_filters_by_owner_car_and_expiration_date(self):
+    def test_policy_list_filters_by_car_and_expiration_date(self):
         start = date.today() + timedelta(days=93)
         end = date.today() + timedelta(days=96)
         response = self.client.get(
             reverse('web_policies:policies_list'),
             {
-                'user': self.user.pk,
                 'car': self.car.pk,
                 'end_date_from': start.isoformat(),
                 'end_date_to': end.isoformat(),
@@ -232,13 +235,20 @@ class PolicyAdminAndListTests(TestCase):
 
 class PolicyFormWorkflowTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create(full_name='Иванов Иван Иванович')
+        self.user = User.objects.create(
+            username='ivanov',
+            full_name='Иванов Иван Иванович',
+        )
+        self.client.force_login(self.user)
         self.car = Car.objects.create(
             owner=self.user,
             license_plate='А123БВ',
             model='Тестовый автомобиль',
         )
-        self.other_user = User.objects.create(full_name='Сидоров Сидор Сидорович')
+        self.other_user = User.objects.create(
+            username='sidorov',
+            full_name='Сидоров Сидор Сидорович',
+        )
         self.other_car = Car.objects.create(
             owner=self.other_user,
             license_plate='Е456ЖЗ',
@@ -248,7 +258,6 @@ class PolicyFormWorkflowTests(TestCase):
 
     def form_data(self, **overrides):
         data = {
-            'user': self.user.pk,
             'car': self.car.pk,
             'company': 'Страховая компания',
             'policy_type': 'ОСАГО',
@@ -276,6 +285,16 @@ class PolicyFormWorkflowTests(TestCase):
             response,
             reverse('web_policies:policy_detail', args=[policy.pk]),
         )
+
+    def test_owner_is_taken_from_authenticated_user_not_post_data(self):
+        response = self.client.post(
+            reverse('web_policies:policy_create'),
+            self.form_data(user=self.other_user.pk),
+        )
+
+        self.assertEqual(response.status_code, 302)
+        policy = Policy.objects.get()
+        self.assertEqual(policy.user, self.user)
 
     def test_policy_form_rejects_invalid_dates_price_and_owner_car_pair(self):
         url = reverse('web_policies:policy_create')
@@ -362,6 +381,7 @@ class PolicyFormWorkflowTests(TestCase):
             price=12500,
         )
         client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
         detail = client.get(
             reverse('web_policies:policy_detail', args=[policy.pk]),
         )
@@ -379,3 +399,150 @@ class PolicyFormWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         policy.refresh_from_db()
         self.assertTrue(policy.is_cancelled)
+
+    def test_users_cannot_access_another_users_policy(self):
+        other_policy = Policy.objects.create(
+            user=self.other_user,
+            car=self.other_car,
+            company='Другая страховая',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=12500,
+        )
+
+        self.assertEqual(
+            self.client.get(
+                reverse('web_policies:policy_detail', args=[other_policy.pk]),
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse('web_policies:policy_edit', args=[other_policy.pk]),
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('web_policies:policy_cancel', args=[other_policy.pk]),
+            ).status_code,
+            404,
+        )
+        other_policy.refresh_from_db()
+        self.assertFalse(other_policy.is_cancelled)
+
+    def test_policy_list_and_owner_list_only_show_current_users_policies(self):
+        own_policy = Policy.objects.create(
+            user=self.user,
+            car=self.car,
+            company='Моя страховая',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=12500,
+        )
+        other_policy = Policy.objects.create(
+            user=self.other_user,
+            car=self.other_car,
+            company='Чужая страховая',
+            policy_type='КАСКО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=15000,
+        )
+
+        response = self.client.get(reverse('web_policies:policies_list'))
+        self.assertEqual(response.context['total_count'], 1)
+        self.assertEqual(response.context['policies'][0], own_policy)
+        self.assertNotContains(response, other_policy.company)
+        self.assertEqual(
+            self.client.get(
+                reverse('web_policies:by_user', args=[self.other_user.pk]),
+            ).status_code,
+            404,
+        )
+
+    def test_unauthenticated_policy_operations_redirect_to_login(self):
+        policy = Policy.objects.create(
+            user=self.user,
+            car=self.car,
+            company='Страховая компания',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=12500,
+        )
+        client = Client()
+        protected_urls = (
+            reverse('web_policies:policies_list'),
+            reverse('web_policies:policy_create'),
+            reverse('web_policies:policy_detail', args=[policy.pk]),
+            reverse('web_policies:policy_edit', args=[policy.pk]),
+        )
+
+        for url in protected_urls:
+            with self.subTest(url=url):
+                response = client.get(url)
+                self.assertRedirects(
+                    response,
+                    f"{reverse('web_users:login')}?next={url}",
+                    fetch_redirect_response=False,
+                )
+
+        self.assertEqual(
+            client.get(reverse('web_policies:statistics')).status_code,
+            200,
+        )
+        response = client.post(
+            reverse('web_policies:policy_cancel', args=[policy.pk]),
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Policy.objects.get(pk=policy.pk).is_cancelled)
+
+    def test_manager_permissions_allow_cross_owner_access_and_cancellation(self):
+        manager = User.objects.create_user(
+            username='manager',
+            full_name='Менеджер',
+            password='manager-password',
+        )
+        permissions = Permission.objects.filter(
+            content_type__app_label='web_policies',
+            codename__in=(
+                'view_policy',
+                'change_policy',
+                'cancel_any_policy',
+            ),
+        )
+        group = Group.objects.create(name='Менеджеры страхования')
+        group.permissions.set(permissions)
+        manager.groups.add(group)
+        other_policy = Policy.objects.create(
+            user=self.other_user,
+            car=self.other_car,
+            company='Другая страховая',
+            policy_type='ОСАГО',
+            start_date=self.today,
+            end_date=self.today + timedelta(days=365),
+            price=12500,
+        )
+        self.client.force_login(manager)
+
+        response = self.client.get(reverse('web_policies:policies_list'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['total_count'], 1)
+        self.assertTrue(response.context['is_policy_manager'])
+        self.assertEqual(
+            self.client.get(
+                reverse('web_policies:policy_edit', args=[other_policy.pk]),
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse('web_policies:policy_cancel', args=[other_policy.pk]),
+            ).status_code,
+            302,
+        )
+        other_policy.refresh_from_db()
+        self.assertTrue(other_policy.is_cancelled)

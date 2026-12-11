@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.db.models import Count
 
 from web_policies.models import Policy
@@ -32,10 +33,26 @@ class CarPolicyInline(admin.TabularInline):
 
 
 @admin.register(User)
-class UserAdmin(admin.ModelAdmin):
-    list_display = ('id', 'full_name', 'phone', 'email', 'cars_count', 'policies_count')
+class UserAdmin(DjangoUserAdmin):
+    fieldsets = DjangoUserAdmin.fieldsets + (
+        ('Данные клиента', {'fields': ('full_name', 'phone')}),
+    )
+    add_fieldsets = DjangoUserAdmin.add_fieldsets + (
+        ('Данные клиента', {'fields': ('full_name', 'phone', 'email')}),
+    )
+    list_display = (
+        'id',
+        'username',
+        'full_name',
+        'phone',
+        'email',
+        'is_staff',
+        'is_active',
+        'cars_count',
+        'policies_count',
+    )
     list_display_links = ('id', 'full_name')
-    search_fields = ('full_name', 'phone', 'email')
+    search_fields = ('username', 'full_name', 'phone', 'email')
     ordering = ('full_name',)
     list_per_page = 25
     inlines = (CarInline, UserPolicyInline)

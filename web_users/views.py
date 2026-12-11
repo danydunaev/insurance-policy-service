@@ -1,9 +1,12 @@
 """Представления приложения пользователей."""
 
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count
-from django.views.generic import ListView
+from django.urls import reverse_lazy
+from django.views.generic import CreateView, ListView, TemplateView, UpdateView
 
 from insurance.utils import DataMixin
+from .forms import CustomUserCreationForm, UserProfileForm
 from .models import User
 
 
@@ -23,3 +26,23 @@ class UserListView(DataMixin, ListView):
             )
             .order_by("full_name")
         )
+
+
+class RegisterView(CreateView):
+    form_class = CustomUserCreationForm
+    template_name = 'registration/register.html'
+    success_url = reverse_lazy('web_users:register_done')
+
+
+class RegisterDoneView(TemplateView):
+    template_name = 'registration/register_done.html'
+
+
+class ProfileUpdateView(LoginRequiredMixin, UpdateView):
+    model = User
+    form_class = UserProfileForm
+    template_name = 'registration/profile.html'
+    success_url = reverse_lazy('web_users:profile')
+
+    def get_object(self, queryset=None):
+        return self.request.user

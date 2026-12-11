@@ -35,6 +35,9 @@ class Policy(models.Model):
         ordering = ["end_date"]
         verbose_name = "Страховой полис"
         verbose_name_plural = "Страховые полисы"
+        permissions = [
+            ("cancel_any_policy", "Может отменять любые страховые полисы"),
+        ]
 
     def get_status(self, today=None):
         if self.is_cancelled:

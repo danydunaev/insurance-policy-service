@@ -3,4 +3,27 @@
     <a class="nav-link" href="{% url 'web_users:users_list' %}">Пользователи</a>
     <a class="nav-link" href="{% url 'web_policies:policies_list' %}">Полисы</a>
     <a class="nav-link" href="{% url 'web_policies:statistics' %}">Статистика</a>
+    <div class="ms-auto d-flex align-items-center gap-2">
+        {% if user.is_authenticated %}
+            <span class="nav-link">{{ user.full_name }}</span>
+            {% if is_policy_manager %}
+                <span class="badge text-bg-primary">Менеджер</span>
+            {% endif %}
+            <a class="nav-link" href="{% url 'web_users:profile' %}">Мой профиль</a>
+            <a class="nav-link" href="{% url 'web_users:password_change' %}">
+                Сменить пароль
+            </a>
+            <form method="post" action="{% url 'web_users:logout' %}">
+                {% csrf_token %}
+                <button class="btn btn-outline-secondary btn-sm" type="submit">
+                    Выйти
+                </button>
+            </form>
+        {% else %}
+            <a class="nav-link" href="{% url 'web_users:login' %}">Войти</a>
+            <a class="nav-link" href="{% url 'web_users:register' %}">
+                Регистрация
+            </a>
+        {% endif %}
+    </div>
 </nav>

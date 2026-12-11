@@ -1,7 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 
-from web_users.models import Car, User
+from web_users.models import Car
 
 from .models import Policy
 
@@ -23,13 +23,6 @@ class PolicyFilterForm(forms.Form):
     type = forms.ChoiceField(
         required=False,
         label='Тип полиса',
-        widget=forms.Select(attrs={'class': 'form-select'}),
-    )
-    user = forms.ModelChoiceField(
-        queryset=User.objects.none(),
-        required=False,
-        label='Владелец',
-        empty_label='Все владельцы',
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     car = forms.ModelChoiceField(
@@ -83,12 +76,20 @@ class PolicyFilterForm(forms.Form):
     )
 
     def __init__(self, *args, **kwargs):
+        user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
-        companies = Policy.objects.order_by().values_list(
+        can_view_all = user is not None and (
+            user.has_perm('web_policies.view_policy')
+            or user.has_perm('web_policies.change_policy')
+        )
+        policies = Policy.objects.all()
+        if user is not None and not can_view_all:
+            policies = policies.filter(user=user)
+        companies = policies.order_by().values_list(
             'company',
             flat=True,
         ).distinct().order_by('company')
-        policy_types = Policy.objects.order_by().values_list(
+        policy_types = policies.order_by().values_list(
             'policy_type',
             flat=True,
         ).distinct().order_by('policy_type')
@@ -100,10 +101,10 @@ class PolicyFilterForm(forms.Form):
             ('', 'Все типы'),
             *((value, value) for value in policy_types),
         ]
-        self.fields['user'].queryset = User.objects.order_by('full_name')
-        self.fields['car'].queryset = Car.objects.select_related(
-            'owner',
-        ).order_by('license_plate')
+        cars = Car.objects.select_related('owner')
+        if user is not None and not can_view_all:
+            cars = cars.filter(owner=user)
+        self.fields['car'].queryset = cars.order_by('license_plate')
 
     def clean(self):
         cleaned_data = super().clean()
@@ -132,7 +133,6 @@ class PolicyForm(forms.ModelForm):
     class Meta:
         model = Policy
         fields = (
-            'user',
             'car',
             'company',
             'policy_type',
@@ -141,7 +141,6 @@ class PolicyForm(forms.ModelForm):
             'price',
         )
         widgets = {
-            'user': forms.Select(attrs={'class': 'form-select'}),
             'car': forms.Select(attrs={'class': 'form-select'}),
             'company': forms.TextInput(attrs={'class': 'form-control'}),
             'policy_type': forms.TextInput(attrs={'class': 'form-control'}),
@@ -155,24 +154,27 @@ class PolicyForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['user'].queryset = User.objects.order_by('full_name')
-        self.fields['car'].queryset = Car.objects.select_related(
-            'owner',
-        ).order_by('license_plate')
+        self.user = user
+        cars = Car.objects.select_related('owner')
+        if user is not None:
+            cars = cars.filter(owner=user)
+        elif self.instance.pk:
+            cars = cars.filter(owner=self.instance.user)
+        self.fields['car'].queryset = cars.order_by('license_plate')
 
     def clean(self):
         cleaned_data = super().clean()
-        user = cleaned_data.get('user')
         car = cleaned_data.get('car')
         start_date = cleaned_data.get('start_date')
         end_date = cleaned_data.get('end_date')
 
-        if user and car and car.owner_id != user.pk:
+        owner = self.user or getattr(self.instance, 'user', None)
+        if owner and car and car.owner_id != owner.pk:
             self.add_error(
                 'car',
-                'Выбранный автомобиль не принадлежит указанному владельцу.',
+                'Выбранный автомобиль не принадлежит текущему пользователю.',
             )
         if start_date and end_date and end_date < start_date:
             self.add_error(
