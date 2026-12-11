@@ -12,9 +12,9 @@ from django.urls import resolve, reverse
 
 from web_users.models import Car, User
 
-from .admin import PolicyAdmin
-from .models import Policy
-from .views import (
+from web_policies.admin import PolicyAdmin
+from web_policies.models import Policy
+from web_policies.views import (
     PoliciesByUserView,
     PolicyCreateView,
     PolicyDetailView,

@@ -129,6 +129,33 @@ venv/bin/python manage.py test web_users web_policies
 venv/bin/python -m pytest -q
 ```
 
+## ПР15: Автоматизированное тестирование
+
+Для Django-тестов настроен `pytest-django` в `pytest.ini`; общие фикстуры
+клиентов, автомобилей и полисов находятся в корневом `conftest.py`. Тесты
+распределены по пакетам `homepage/tests/`, `web_users/tests/` и
+`web_policies/tests/`. Вместо отсутствующих в предметной области Roomly
+помещений и бронирований проверяются владельцы, автомобили и страховые полисы:
+связи моделей, статусы полиса, валидация форм, маршруты, представления и
+ограничение доступа к чужим записям. Существующие тесты консольного приложения
+в `tests/` также входят в общий запуск.
+
+Запуск pytest выполняет тесты с отдельной временной базой данных и не меняет
+рабочую `db.sqlite3`:
+
+```bash
+venv/bin/python -m pytest --collect-only
+venv/bin/python -m pytest
+venv/bin/python manage.py check
+venv/bin/python manage.py makemigrations --check --dry-run
+```
+
+Проверка ПР15:
+
+```bash
+venv/bin/flake8 conftest.py homepage/tests web_users/tests web_policies/tests
+```
+
 Приложение на Python для автоматизации учёта страховых полисов клиентов страховой компании. Изначально — консольное приложение (ПР1–ПР3), на ПР5 дополнено **веб-интерфейсом на Django**, на ПР6 веб-интерфейс **переведён на систему шаблонов Django**, на ПР7 данные перенесены в **реляционную базу данных SQLite**.
 
 ## Назначение

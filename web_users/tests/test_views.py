@@ -10,9 +10,9 @@ from django.urls import resolve, reverse
 
 from web_policies.models import Policy
 
-from .admin import CarPolicyInline, CarInline, UserPolicyInline
-from .models import Car, User
-from .views import UserListView
+from web_users.admin import CarPolicyInline, CarInline, UserPolicyInline
+from web_users.models import Car, User
+from web_users.views import UserListView
 
 
 class InsuranceAdminTests(TestCase):
